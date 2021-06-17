@@ -1703,6 +1703,11 @@ void Surface::querySupportedTimestampsLocked() const {
 int Surface::query(int what, int* value) const {
     ATRACE_CALL();
     SURF_LOGV("Surface::query");
+    // GPP can switch producers dynamically, so preserve its normal query path.
+    if (!mQtiSurfaceGPPExtn && (what == NATIVE_WINDOW_WIDTH || what == NATIVE_WINDOW_HEIGHT)) {
+        return mGraphicBufferProducer->query(what, value);
+    }
+
     { // scope for the lock
         Mutex::Autolock lock(mMutex);
         switch (what) {
