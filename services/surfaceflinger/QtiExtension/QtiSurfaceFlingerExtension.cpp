@@ -657,10 +657,14 @@ void QtiSurfaceFlingerExtension::qtiSetEarlyWakeUpConfig(const sp<DisplayDevice>
 
 void QtiSurfaceFlingerExtension::qtiUpdateVsyncConfiguration() {
 #ifdef PHASE_OFFSET_EXTN
-    if (!g_comp_ext_intf_.phaseOffsetExtnIntf || !mQtiFlinger || !mQtiFlinger->mScheduler ||
-        !mQtiFlinger->mScheduler->getVsyncConfiguration_ptr()) {
+    if (!g_comp_ext_intf_.phaseOffsetExtnIntf || !mQtiFlinger || !mQtiFlinger->mScheduler) {
         return;
     }
+    auto* currentVsyncConfig = mQtiFlinger->mScheduler->getVsyncConfiguration_ptr();
+    if (!currentVsyncConfig) {
+        return;
+    }
+
     bool useAdvancedSfOffsets =
             mQtiFeatureManager->qtiIsExtensionFeatureEnabled(QtiFeature::kAdvanceSfOffset);
     bool useWorkDurations =
@@ -668,7 +672,11 @@ void QtiSurfaceFlingerExtension::qtiUpdateVsyncConfiguration() {
 
     if (useAdvancedSfOffsets && mQtiComposerExtnIntf) {
         if (!mQtiInitVsyncConfigurationExtn) {
-            qtiSetVsyncConfiguration(mQtiFlinger->mScheduler->getVsyncConfiguration_ptr());
+            qtiSetVsyncConfiguration(currentVsyncConfig);
+        } else if (mQtiWorkDurationsExtn) {
+            mQtiWorkDurationsExtn->qtiRebind(currentVsyncConfig);
+        } else if (mQtiPhaseOffsetsExtn) {
+            mQtiPhaseOffsetsExtn->qtiRebind(currentVsyncConfig);
         }
 
         // mStateLock is already acquired at SF level in this call stack.
@@ -683,7 +691,7 @@ void QtiSurfaceFlingerExtension::qtiUpdateVsyncConfiguration() {
         const auto& supportedModes = snapshot.displayModes();
 
         for (const auto& [id, mode] : supportedModes) {
-            mQtiFlinger->mScheduler->getVsyncConfiguration_ptr()->getConfigsForRefreshRate(mode->getVsyncRate());
+            currentVsyncConfig->getConfigsForRefreshRate(mode->getVsyncRate());
         }
 
         if (useWorkDurations && mQtiWorkDurationsExtn) {
@@ -707,7 +715,7 @@ void QtiSurfaceFlingerExtension::qtiUpdateVsyncConfiguration() {
         }
 
         const auto vsyncConfig = mQtiFlinger->mScheduler->vsyncModulator().setVsyncConfigSet(
-                mQtiFlinger->mScheduler->getVsyncConfiguration_ptr()->getCurrentConfigs());
+                currentVsyncConfig->getCurrentConfigs());
         ALOGV("VsyncConfig sfOffset %" PRId64 "\n", vsyncConfig.sfOffset);
         ALOGV("VsyncConfig appOffset %" PRId64 "\n", vsyncConfig.appOffset);
     }
